@@ -1,7 +1,18 @@
 #!/bin/bash -e
 
-# Check if the package version is up-to-date
-nr_ver=$(curl -Ss 'https://search.maven.org/solrsearch/select?q=g:org.eclipse.jetty.ee10+a:jetty-ee10-runner+v:12*&rows=20&wt=json&sort=version%20desc' | jq -r '.response.docs[0].v')
+# Version to package: nr_ver from the environment if set (e.g. nr_ver=12.0.36 make rpm),
+# otherwise the newest stable 12.0.x release from Maven Central's metadata.
+# (The search.maven.org Solr index is stale and ignores the sort, so it is not used.)
+if [ -z "$nr_ver" ]; then
+    nr_ver=$(curl -Ss --fail https://repo1.maven.org/maven2/org/eclipse/jetty/ee10/jetty-ee10-runner/maven-metadata.xml \
+        | grep -oE '<version>12\.0\.[0-9]+</version>' | sed -E 's/<\/?version>//g' | sort -t. -k3,3n | tail -1)
+fi
+
+if [ -z "$nr_ver" ]; then
+    echo "Could not determine the Jetty Runner version" >&2
+    exit 1
+fi
+echo "Jetty Runner version: $nr_ver"
 
 if curl -I --fail https://packages.gbif.org/el8/rpm/jetty-runner-$nr_ver-1.el8.noarch.rpm &> /dev/null; then
     echo "Version $nr_ver exists already, nothing to do"
